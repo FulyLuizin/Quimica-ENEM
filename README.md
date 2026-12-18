@@ -67,8 +67,8 @@ São três reações, escolhidas para mostrar os dois sinais:
 ## Rodando localmente
 
 ```bash
-git clone https://github.com/LLLuizin/quimica-enem.git
-cd quimica-enem
+git clone https://github.com/FulyLuizin/Quimica-ENEM.git
+cd Quimica-ENEM
 npm install
 npm run dev
 ```
