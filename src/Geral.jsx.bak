@@ -1,0 +1,130 @@
+import { useState } from 'react'
+import './geral.css'
+
+/* símbolo, nome, grupo, período, eletronegatividade, massa, raio (pm, aproximado) */
+const E = `H Hidrogênio 1 1 2.20 1.008 53|He Hélio 18 1 0 4.00 31|Li Lítio 1 2 0.98 6.94 167|Be Berílio 2 2 1.57 9.01 112|B Boro 13 2 2.04 10.81 87|C Carbono 14 2 2.55 12.01 67|N Nitrogênio 15 2 3.04 14.01 56|O Oxigênio 16 2 3.44 16.00 48|F Flúor 17 2 3.98 19.00 42|Ne Neônio 18 2 0 20.18 38|Na Sódio 1 3 0.93 22.99 190|Mg Magnésio 2 3 1.31 24.31 145|Al Alumínio 13 3 1.61 26.98 118|Si Silício 14 3 1.90 28.09 111|P Fósforo 15 3 2.19 30.97 98|S Enxofre 16 3 2.58 32.06 88|Cl Cloro 17 3 3.16 35.45 79|Ar Argônio 18 3 0 39.95 71|K Potássio 1 4 0.82 39.10 243|Ca Cálcio 2 4 1.00 40.08 194|Sc Escândio 3 4 1.36 44.96 184|Ti Titânio 4 4 1.54 47.87 176|V Vanádio 5 4 1.63 50.94 171|Cr Cromo 6 4 1.66 52.00 166|Mn Manganês 7 4 1.55 54.94 161|Fe Ferro 8 4 1.83 55.85 156|Co Cobalto 9 4 1.88 58.93 152|Ni Níquel 10 4 1.91 58.69 149|Cu Cobre 11 4 1.90 63.55 145|Zn Zinco 12 4 1.65 65.38 142|Ga Gálio 13 4 1.81 69.72 136|Ge Germânio 14 4 2.01 72.63 125|As Arsênio 15 4 2.18 74.92 114|Se Selênio 16 4 2.55 78.97 103|Br Bromo 17 4 2.96 79.90 94|Kr Criptônio 18 4 0 83.80 88`
+  .split('|').map((l, i) => { const [s, n, g, p, en, m, r] = l.split(' '); return { z: i + 1, s, n, g: +g, p: +p, en: +en, m: +m, r: +r } })
+
+const FAM = g => g === 1 ? ['Alcalino', '#e0457b'] : g === 2 ? ['Alcalino-terroso', '#f08a3c'] : g >= 3 && g <= 12 ? ['Metal de transição', '#5b8def'] : g === 13 ? ['Família do boro', '#3fb6a8'] : g === 14 ? ['Família do carbono', '#8bc34a'] : g === 15 ? ['Família do nitrogênio', '#c9b037'] : g === 16 ? ['Calcogênio', '#e6a23c'] : g === 17 ? ['Halogênio', '#b36be0'] : ['Gás nobre', '#7aa5c9']
+const metal = e => (e.g <= 12 && e.z !== 1) || e.z === 13 || e.z === 31
+const ORDEM = [['1s', 2], ['2s', 2], ['2p', 6], ['3s', 2], ['3p', 6], ['4s', 2], ['3d', 10], ['4p', 6]]
+function distribuir(q) {
+  if (q === 24) return [['1s', 2], ['2s', 2], ['2p', 6], ['3s', 2], ['3p', 6], ['3d', 5], ['4s', 1]]
+  if (q === 29) return [['1s', 2], ['2s', 2], ['2p', 6], ['3s', 2], ['3p', 6], ['3d', 10], ['4s', 1]]
+  const r = []; for (const [o, m] of ORDEM) { if (q <= 0) break; r.push([o, Math.min(m, q)]); q -= m } return r
+}
+const camadas = d => { const c = [0, 0, 0, 0]; d.forEach(([o, q]) => { c[+o[0] - 1] += q }); return c.filter(Boolean) }
+const sup = n => String(n).replace(/\d/g, d => '⁰¹²³⁴⁵⁶⁷⁸⁹'[d])
+
+function Bohr({ p, n, ne }) {
+  const cam = camadas(distribuir(ne))
+  return (
+    <svg viewBox="-110 -110 220 220" className="bohr" role="img" aria-label="Modelo de camadas do átomo">
+      {cam.map((q, i) => <g key={i}><circle r={30 + i * 22} fill="none" stroke="#8b5cf655" strokeWidth="1.5" />{Array.from({ length: q }, (_, k) => { const a = k / q * 6.283 + i; return <circle key={k} cx={Math.cos(a) * (30 + i * 22)} cy={Math.sin(a) * (30 + i * 22)} r="5.5" fill="#4f8bff" stroke="#fff" strokeWidth="1.5" /> })}</g>)}
+      {Array.from({ length: p + n }, (_, k) => { const a = k * 2.4, d = 2.6 * Math.sqrt(k + 1); return <circle key={k} cx={Math.cos(a) * d} cy={Math.sin(a) * d} r="3" fill={k < p ? '#ff5f6d' : '#b9b6c9'} stroke="#171130" strokeWidth=".6" /> })}
+    </svg>
+  )
+}
+
+function Tabela() {
+  const [mapa, setMapa] = useState('fam')
+  const [sel, setSel] = useState(E[10])
+  const lim = { en: [0.8, 4], r: [31, 243] }
+  const cor = e => {
+    if (mapa === 'fam') return FAM(e.g)[1]
+    const [a, b] = lim[mapa], v = e[mapa], t = e.en === 0 && mapa === 'en' ? null : (v - a) / (b - a)
+    return t === null ? '#3a3556' : `hsl(${270 - t * 40} 75% ${22 + t * 45}%)`
+  }
+  const pos = e => ({ gridColumn: e.g, gridRow: e.p })
+  const d = distribuir(sel.z)
+  return (
+    <>
+      <div className="abas">{[['fam', 'Famílias'], ['en', 'Eletronegatividade'], ['r', 'Raio atômico']].map(([k, t]) => <button key={k} aria-pressed={mapa === k} onClick={() => setMapa(k)}>{t}</button>)}</div>
+      <div className="tp-rolagem"><div className="tp">{E.map(e => <button key={e.z} style={{ ...pos(e), background: cor(e) }} className={sel.z === e.z ? 'sel' : ''} onClick={() => setSel(e)}><small>{e.z}</small><b>{e.s}</b></button>)}</div></div>
+      {mapa !== 'fam' && <p className="dica">{mapa === 'en' ? 'Mais claro, mais eletronegativo: aumenta para a direita e para cima (flúor é o campeão). Gases nobres ficam de fora.' : 'Mais claro, maior o átomo: aumenta para a esquerda e para baixo (césio e frâncio, fora da tabela, são os maiores).'}</p>}
+      <div className="ficha">
+        <Bohr p={sel.z} n={Math.round(sel.m) - sel.z} ne={sel.z} />
+        <div>
+          <h3>{sel.n} ({sel.s})</h3>
+          <p><b>{FAM(sel.g)[0]}</b>, grupo {sel.g}, {sel.p}º período</p>
+          <p>Número atômico {sel.z} e massa atômica {sel.m}</p>
+          <p>Distribuição: {d.map(([o, q]) => o + sup(q)).join(' ')}</p>
+          <p>Camada de valência: {camadas(d).at(-1)} elétrons{sel.g === 18 ? ' (camada completa, por isso é inerte)' : ''}</p>
+          <p>Eletronegatividade: {sel.en || 'não se aplica'}, raio aproximado {sel.r} pm</p>
+          <p className="dica">O período é o número de camadas. Nos grupos principais, a unidade do grupo dá os elétrons de valência.</p>
+        </div>
+      </div>
+    </>
+  )
+}
+
+function Montador() {
+  const [p, setP] = useState(11), [n, setN] = useState(12), [ne, setNe] = useState(10)
+  const el = E[p - 1], q = p - ne
+  const predef = [['Íon sódio', 11, 12, 10], ['Íon cloreto', 17, 18, 18], ['Carbono-14', 6, 8, 6], ['Íon cálcio', 20, 20, 18]]
+  return (
+    <>
+      <div className="abas">{predef.map(([t, a, b, c]) => <button key={t} onClick={() => { setP(a); setN(b); setNe(c) }}>{t}</button>)}</div>
+      <div className="ficha">
+        <Bohr p={p} n={n} ne={ne} />
+        <div>
+          <h3 className="nota-iso"><sup>{p + n}</sup><sub>{p}</sub>{el.s}{q !== 0 && <sup>{Math.abs(q) > 1 ? Math.abs(q) : ''}{q > 0 ? '+' : '−'}</sup>}</h3>
+          <p>{el.n}: {q === 0 ? 'átomo neutro' : q > 0 ? `cátion, perdeu ${q} elétron(s)` : `ânion, ganhou ${-q} elétron(s)`}</p>
+          <p>Número de massa A = {p} + {n} = <b>{p + n}</b></p>
+          <p className="dica">Mudar prótons troca o elemento. Mudar nêutrons cria um isótopo. Mudar elétrons cria um íon.</p>
+        </div>
+      </div>
+      <div className="sliders">
+        <label>Prótons (vermelhos): {p}<input type="range" min="1" max="36" value={p} onChange={e => setP(+e.target.value)} /></label>
+        <label>Nêutrons (cinza): {n}<input type="range" min="0" max="50" value={n} onChange={e => setN(+e.target.value)} /></label>
+        <label>Elétrons (azuis): {ne}<input type="range" min="0" max="36" value={ne} onChange={e => setNe(+e.target.value)} /></label>
+      </div>
+    </>
+  )
+}
+
+const VAL = e => (metal(e) ? (e.g === 13 ? 3 : e.g <= 2 ? e.g : 2) : e.g === 1 ? 1 : e.g === 14 ? 4 : 18 - e.g)
+function Ligacao() {
+  const [a, setA] = useState(11), [b, setB] = useState(17)
+  const x = E[a - 1], y = E[b - 1], dif = Math.abs(x.en - y.en)
+  const mm = metal(x) && metal(y), im = metal(x) !== metal(y) && x.g !== 18 && y.g !== 18
+  const [m, am] = metal(x) ? [x, y] : [y, x]
+  const gcd = (u, v) => v ? gcd(v, u % v) : u
+  const ca = VAL(m), cb = VAL(am), k = gcd(ca, cb || 1)
+  const formula = im ? m.s + (cb / k > 1 ? sub(cb / k) : '') + am.s + (ca / k > 1 ? sub(ca / k) : '') : ''
+  const nobre = x.g === 18 || y.g === 18
+  const tipo = nobre ? 'Não há ligação: gás nobre já tem camada completa' : mm ? 'Ligação metálica' : im ? 'Ligação iônica' : dif > 0.4 ? 'Covalente polar' : 'Covalente apolar'
+  const texto = nobre ? 'Por isso gases nobres existem como átomos isolados.' : mm ? 'Cátions em um mar de elétrons livres. Conduz corrente, é maleável e brilhante.' : im ? `${m.s} doa elétrons e ${am.s} recebe. Sólido, ponto de fusão alto, conduz corrente fundido ou dissolvido. Fórmula: ${formula}.` : dif > 0.4 ? `Elétrons compartilhados, mas puxados com mais força por ${x.en > y.en ? x.s : y.s}. Moléculas com polos.` : 'Elétrons compartilhados quase igualmente. Se os dois átomos forem iguais, a molécula é apolar.'
+  const sel = (v, f) => <select value={v} onChange={e => f(+e.target.value)}>{E.map(e => <option key={e.z} value={e.z}>{e.s}, {e.n}</option>)}</select>
+  return (
+    <>
+      <div className="sliders"><label>Átomo 1{sel(a, setA)}</label><label>Átomo 2{sel(b, setB)}</label></div>
+      <div className="ficha"><div className="duelo"><b>{x.s}</b><span>{x.en || '–'}</span><i>⟷</i><span>{y.en || '–'}</span><b>{y.s}</b></div>
+        <div><h3>{tipo}</h3><p>{texto}</p>{!nobre && !mm && <p>Diferença de eletronegatividade: <b>{dif.toFixed(2).replace('.', ',')}</b></p>}</div></div>
+    </>
+  )
+}
+const sub = n => String(n).replace(/\d/g, d => '₀₁₂₃₄₅₆₇₈₉'[d])
+
+const LICOES = [
+  ['Modelos atômicos', 'Dalton: bola maciça. Thomson: pudim de passas, com elétrons dentro de uma massa positiva. Rutherford: núcleo pequeno e denso, descoberto pelo espalhamento de partículas alfa. Bohr: elétrons em camadas de energia fixa; ao saltar de camada, emitem luz de cor definida, o que explica os fogos de artifício e o teste da chama.'],
+  ['Propriedades periódicas', 'Raio atômico, eletronegatividade e energia de ionização variam de forma previsível. Quanto mais elétrons em camadas, maior o átomo. Quanto mais próximo do flúor, maior a atração por elétrons. Raciocine pela posição, sem decorar valores.'],
+  ['Geometria e polaridade', 'Os pares de elétrons se afastam o máximo possível. CO₂ é linear e apolar mesmo com ligações polares, porque elas se cancelam. H₂O é angular e polar. NH₃ é piramidal. CH₄ é tetraédrica e apolar.'],
+  ['Forças entre moléculas', 'Dispersão de London (todas, fraca), dipolo-dipolo (moléculas polares) e ligação de hidrogênio (H ligado a F, O ou N, a mais forte). Quanto mais forte a força, maior o ponto de ebulição. Por isso a água, tão pequena, ferve a 100 °C.'],
+  ['Misturas e separação', 'Decantação (sólido ou líquido imiscível), filtração (sólido em líquido), destilação simples (sólido dissolvido), fracionada (líquidos de pontos de ebulição diferentes), catação, peneiração, separação magnética, flotação e evaporação. Sempre escolha pela propriedade que difere.'],
+]
+const meia = [1, 2, 3, 4, 5].map(k => `${k} meia-vida: ${(100 / 2 ** k).toLocaleString('pt-BR')}% restante`)
+
+export default function Geral() {
+  const [aba, setAba] = useState('tab')
+  return (
+    <div className="geral">
+      <h2>Laboratório do átomo</h2>
+      <div className="abas grandes">{[['tab', 'Tabela periódica'], ['mont', 'Montar átomo'], ['lig', 'Ligações']].map(([k, t]) => <button key={k} aria-pressed={aba === k} onClick={() => setAba(k)}>{t}</button>)}</div>
+      {aba === 'tab' ? <Tabela /> : aba === 'mont' ? <Montador /> : <Ligacao />}
+      <h2 className="gap">Para estudar</h2>
+      <div className="aulas">{LICOES.map(([t, x], i) => <details key={t} open={i === 0}><summary>{t}</summary><p>{x}</p></details>)}
+        <details><summary>Radioatividade e meia-vida</summary><p>Meia-vida é o tempo para metade dos núcleos se desintegrar. Alfa (α) é um núcleo de hélio, beta (β) é um elétron emitido do núcleo, gama (γ) é radiação sem massa. O carbono-14 (5 730 anos) data fósseis, e o iodo-131 trata a tireoide.</p><ul>{meia.map(x => <li key={x}>{x}</li>)}</ul></details></div>
+    </div>
+  )
+}

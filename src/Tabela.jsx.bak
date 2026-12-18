@@ -1,0 +1,152 @@
+import { useState } from 'react'
+import { E, FAM, metal, distribuir, camadas, sup, sub, valencia, carga } from './elementos.js'
+
+function Bohr({ p, n, ne }) {
+  const cam = camadas(distribuir(ne)), passo = Math.min(14, 88 / (cam.length + 1.2)), tot = p + n
+  return (
+    <svg viewBox="-110 -110 220 220" className="bohr" role="img" aria-label="Átomo em camadas">
+      {cam.map((q, i) => { const R = 20 + (i + 1) * passo * 0.95; return <g key={i}><circle r={R} fill="none" stroke="#8b5cf666" strokeWidth="1.2" />{Array.from({ length: q }, (_, k) => { const a = k / q * 6.283 + i; return <circle key={k} cx={Math.cos(a) * R} cy={Math.sin(a) * R} r={q > 18 ? 2.8 : 4} fill="#4f8bff" stroke="#fff" strokeWidth="1" /> })}</g> })}
+      {tot > 40 ? <circle r="19" fill="#d5546a" stroke="#fff" strokeWidth="1.5" /> : Array.from({ length: tot }, (_, k) => { const a = k * 2.4, d = 3.4 * Math.sqrt(k + 1); return <circle key={k} cx={Math.cos(a) * d} cy={Math.sin(a) * d} r="3.4" fill={k < p ? '#ff5f6d' : '#b9b6c9'} stroke="#171130" strokeWidth=".6" /> })}
+    </svg>
+  )
+}
+
+const ESTADO = { Gás: '#4fc3f7', Líquido: '#ff9f43', Sólido: '#8b7fd0', Desconhecido: '#3a3556' }
+export function Tabela() {
+  const [mapa, setMapa] = useState('fam')
+  const [sel, setSel] = useState(E[25])
+  const cor = e => {
+    if (mapa === 'fam') return FAM(e)[1]
+    if (mapa === 'estado') return ESTADO[e.estado]
+    if (!e.en) return '#3a3556'
+    const t = (e.en - 0.7) / 3.3
+    return `hsl(${270 - t * 40} 75% ${22 + t * 45}%)`
+  }
+  const pos = e => (e.f ? { gridColumn: e.z - (e.z < 72 ? 54 : 86), gridRow: e.z < 72 ? 9 : 10 } : { gridColumn: e.g, gridRow: e.p })
+  const d = distribuir(sel.z)
+  const legenda = mapa === 'fam' ? [...new Map(E.map(e => FAM(e)).map(f => [f[0], f[1]]))] : mapa === 'estado' ? Object.entries(ESTADO) : []
+  return (
+    <>
+      <div className="abas">{[['fam', 'Famílias'], ['en', 'Eletronegatividade'], ['estado', 'Estado a 25 °C']].map(([k, t]) => <button key={k} aria-pressed={mapa === k} onClick={() => setMapa(k)}>{t}</button>)}</div>
+      <div className="tp-rolagem"><div className="tp">
+        {E.map(e => <button key={e.z} style={{ ...pos(e), background: cor(e) }} className={sel.z === e.z ? 'sel' : ''} onClick={() => setSel(e)} aria-label={e.n}><small>{e.z}</small><b>{e.s}</b></button>)}
+        <span className="faixa" style={{ gridColumn: 3, gridRow: 6 }}>57-71</span><span className="faixa" style={{ gridColumn: 3, gridRow: 7 }}>89-103</span>
+      </div></div>
+      <div className="legenda">{legenda.map(([t, c]) => <span key={t}><i style={{ background: c }} />{t}</span>)}</div>
+      {mapa === 'en' && <p className="dica">Mais claro, mais eletronegativo: aumenta para a direita e para cima (flúor é o campeão). Em cinza, sem valor definido.</p>}
+      <div className="ficha">
+        <Bohr p={sel.z} n={Math.round(sel.m) - sel.z} ne={sel.z} />
+        <div>
+          <h3>{sel.n} ({sel.s}), número atômico {sel.z}</h3>
+          <p><b>{FAM(sel)[0]}</b>{sel.f ? '' : `, grupo ${sel.g}`}, {sel.p}º período, {sel.estado.toLowerCase()} a 25 °C</p>
+          <p>Massa atômica {sel.m.toLocaleString('pt-BR')}{sel.m % 1 === 0 && sel.z > 42 && !sel.en ? '' : ''} u. Eletronegatividade: {sel.en ? sel.en.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : 'sem valor'}</p>
+          <p>Distribuição: {d.map(([o, q]) => o + sup(q)).join(' ')}</p>
+          <p className="onde"><b>Onde aparece:</b> {sel.onde}.</p>
+        </div>
+      </div>
+    </>
+  )
+}
+
+export function Montador() {
+  const [p, setP] = useState(11), [n, setN] = useState(12), [ne, setNe] = useState(10)
+  const el = E[p - 1], q = p - ne
+  const predef = [['Íon sódio', 11, 12, 10], ['Íon cloreto', 17, 18, 18], ['Carbono-14', 6, 8, 6], ['Íon cálcio', 20, 20, 18]]
+  return (
+    <>
+      <div className="abas">{predef.map(([t, a, b, c]) => <button key={t} onClick={() => { setP(a); setN(b); setNe(c) }}>{t}</button>)}</div>
+      <div className="ficha">
+        <Bohr p={p} n={n} ne={ne} />
+        <div>
+          <h3 className="nota-iso"><sup>{p + n}</sup><sub>{p}</sub>{el.s}{q !== 0 && <sup>{Math.abs(q) > 1 ? Math.abs(q) : ''}{q > 0 ? '+' : '−'}</sup>}</h3>
+          <p>{el.n}: {q === 0 ? 'átomo neutro' : q > 0 ? `cátion, perdeu ${q} elétron(s)` : `ânion, ganhou ${-q} elétron(s)`}</p>
+          <p>Número de massa A = {p} + {n} = <b>{p + n}</b></p>
+          <p className="dica">Mudar prótons troca o elemento. Mudar nêutrons cria um isótopo. Mudar elétrons cria um íon.</p>
+        </div>
+      </div>
+      <div className="sliders">
+        <label>Prótons (vermelhos): {p}<input type="range" min="1" max="118" value={p} onChange={e => setP(+e.target.value)} /></label>
+        <label>Nêutrons (cinza): {n}<input type="range" min="0" max="180" value={n} onChange={e => setN(+e.target.value)} /></label>
+        <label>Elétrons (azuis): {ne}<input type="range" min="0" max="118" value={ne} onChange={e => setNe(+e.target.value)} /></label>
+      </div>
+    </>
+  )
+}
+
+/* Pontos de elétrons em volta de um átomo; evita o lado voltado ao parceiro. */
+const Atomo = ({ cx, cy, sim, cor, pontos, lado, extra = [] }) => {
+  const arco = pontos.map((_, i) => (lado + Math.PI) + (-2.3 + (4.6 * (i + 0.5)) / Math.max(1, pontos.length)))
+  return (
+    <g>
+      <circle cx={cx} cy={cy} r="62" fill="none" stroke="#8b5cf6aa" strokeWidth="2" strokeDasharray="5 4" />
+      <circle cx={cx} cy={cy} r="30" fill={cor} stroke="#fff" strokeWidth="2" /><text x={cx} y={cy + 8} textAnchor="middle" fontSize="22" fontWeight="800" fill="#fff">{sim}</text>
+      {pontos.map((c, i) => <circle key={i} cx={cx + Math.cos(arco[i]) * 62} cy={cy + Math.sin(arco[i]) * 62} r="5.5" fill={c} stroke="#171130" strokeWidth="1" />)}
+      {extra}
+    </g>
+  )
+}
+
+function Covalente({ x, y }) {
+  const need = e => (e.z === 1 ? 2 : 8) - valencia(e)
+  const k = Math.max(1, Math.min(3, need(x), need(y))), dif = y.en - x.en
+  const desloc = Math.max(-7, Math.min(7, dif * 9))
+  const nA = Math.max(0, valencia(x) - k), nB = Math.max(0, valencia(y) - k)
+  const par = Array.from({ length: k }, (_, i) => (i - (k - 1) / 2) * 26)
+  return (
+    <svg viewBox="0 0 460 230" className="lig">
+      <Atomo cx={150} cy={115} sim={x.s} cor="#6d4fd8" pontos={Array(nA).fill('#4f8bff')} lado={0} />
+      <Atomo cx={255} cy={115} sim={y.s} cor="#d24f86" pontos={Array(nB).fill('#ffd35c')} lado={Math.PI} />
+      {par.map(o => <g key={o}><circle cx={202.5 + desloc - 5} cy={115 + o} r="5.5" fill="#4f8bff" stroke="#fff" /><circle cx={202.5 + desloc + 5} cy={115 + o} r="5.5" fill="#ffd35c" stroke="#fff" /></g>)}
+      <text x="202" y="26" textAnchor="middle" fill="#ffd35c" fontSize="13" fontWeight="700">{k} par{k > 1 ? 'es' : ''} compartilhado{k > 1 ? 's' : ''}</text>
+      {Math.abs(dif) > 0.4 && <><text x={dif > 0 ? 255 : 150} y="212" textAnchor="middle" fill="#ff9fc0" fontSize="15" fontWeight="800">δ−</text><text x={dif > 0 ? 150 : 255} y="212" textAnchor="middle" fill="#9ec0ff" fontSize="15" fontWeight="800">δ+</text></>}
+    </svg>
+  )
+}
+
+function Ionica({ m, a }) {
+  const cm = carga(m), ca = carga(a), t = Math.min(cm, ca)
+  return (
+    <svg viewBox="0 0 460 330" className="lig">
+      <Atomo cx={110} cy={85} sim={m.s} cor="#6d4fd8" pontos={Array(valencia(m)).fill('#4f8bff')} lado={0} />
+      <Atomo cx={350} cy={85} sim={a.s} cor="#d24f86" pontos={Array(valencia(a)).fill('#ffd35c')} lado={Math.PI} />
+      <path d="M180 60C220 20 240 20 285 60" fill="none" stroke="#4f8bff" strokeWidth="3" markerEnd="url(#seta)" />
+      <defs><marker id="seta" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0 0L8 4L0 8z" fill="#4f8bff" /></marker></defs>
+      <text x="232" y="22" textAnchor="middle" fill="#9ec0ff" fontSize="13" fontWeight="700">{m.s} transfere {t} elétron{t > 1 ? 's' : ''}</text>
+      <Atomo cx={110} cy={245} sim={m.s + (cm > 1 ? sup(cm) : '') + '⁺'} cor="#4d3a99" pontos={[]} lado={0} />
+      <Atomo cx={350} cy={245} sim={a.s + '⁻'} cor="#a73a69" pontos={Array(Math.min(8, valencia(a) + t)).fill('#ffd35c')} lado={Math.PI} />
+      <text x="232" y="255" textAnchor="middle" fill="#fff" fontSize="14" fontWeight="700">atração</text><path d="M178 245h104" stroke="#fff" strokeDasharray="4 5" />
+      <text x="232" y="325" textAnchor="middle" fill="#ffd35c" fontSize="13">cátion perde elétrons; ânion ganha e fica com 8 na última camada</text>
+    </svg>
+  )
+}
+
+function Metalica({ x, y }) {
+  return (
+    <svg viewBox="0 0 460 220" className="lig">
+      {Array.from({ length: 18 }, (_, i) => <g key={i}><circle cx={55 + (i % 6) * 70} cy={55 + Math.floor(i / 6) * 55} r="22" fill={i % 2 ? '#d24f86' : '#6d4fd8'} stroke="#fff" strokeWidth="2" /><text x={55 + (i % 6) * 70} y={61 + Math.floor(i / 6) * 55} textAnchor="middle" fill="#fff" fontWeight="800">{(i % 2 ? y : x).s}⁺</text></g>)}
+      {Array.from({ length: 22 }, (_, i) => <circle key={i} className="mar" style={{ animationDelay: `${-i * 0.37}s` }} cx={30 + (i * 53) % 400} cy={30 + (i * 37) % 170} r="4.5" fill="#4f8bff" />)}
+    </svg>
+  )
+}
+
+export function Ligacao() {
+  const [a, setA] = useState(11), [b, setB] = useState(17)
+  const x = E[a - 1], y = E[b - 1], dif = Math.abs(x.en - y.en), nobre = x.g === 18 || y.g === 18
+  const mm = metal(x) && metal(y), im = metal(x) !== metal(y) && !nobre
+  const [m, am] = metal(x) ? [x, y] : [y, x]
+  const gcd = (u, v) => (v ? gcd(v, u % v) : u), cm = carga(m), cb = carga(am), k = gcd(cm, cb)
+  const formula = m.s + (cb / k > 1 ? sub(cb / k) : '') + am.s + (cm / k > 1 ? sub(cm / k) : '')
+  const tipo = nobre ? 'Sem ligação: gás nobre tem camada completa' : mm ? 'Ligação metálica' : im ? 'Ligação iônica' : dif > 0.4 ? 'Covalente polar' : 'Covalente apolar'
+  const texto = nobre ? 'Com a camada de valência completa, o átomo não precisa ganhar, perder nem compartilhar elétrons.' : mm ? 'Os átomos soltam elétrons de valência, que formam um mar em volta dos cátions. É por isso que metais conduzem corrente e são maleáveis.' : im ? `${m.s} perde elétrons e ${am.s} os recebe. A atração entre cátion e ânion forma um retículo sólido, de fusão alta. Fórmula: ${formula}.` : `Os átomos compartilham pares de elétrons.${dif > 0.4 ? ` ${x.en > y.en ? x.s : y.s} atrai mais, então fica parcialmente negativo (δ−).` : ' Elétrons divididos por igual, sem polos.'}`
+  const sel = (v, f) => <select value={v} onChange={e => f(+e.target.value)}>{E.map(e => <option key={e.z} value={e.z}>{e.z}. {e.n} ({e.s})</option>)}</select>
+  return (
+    <>
+      <div className="sliders"><label>Átomo 1{sel(a, setA)}</label><label>Átomo 2{sel(b, setB)}</label></div>
+      <div className="ficha lig-ficha">
+        {nobre ? <div className="duelo"><b>{x.s}</b><i>✕</i><b>{y.s}</b></div> : mm ? <Metalica x={x} y={y} /> : im ? <Ionica m={m} a={am} /> : <Covalente x={x} y={y} />}
+        <div><h3>{tipo}</h3><p>{texto}</p>{!nobre && !mm && <p>Diferença de eletronegatividade: <b>{dif.toFixed(2).replace('.', ',')}</b></p>}
+          {!im && !mm && !nobre && <p className="dica">Pontos azuis são elétrons de {x.s}; amarelos, de {y.s}. Os do meio são compartilhados.</p>}</div>
+      </div>
+    </>
+  )
+}

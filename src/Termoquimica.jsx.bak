@@ -1,0 +1,173 @@
+import { useEffect, useRef, useState } from 'react'
+import * as THREE from 'three'
+import './estequio.css'
+import './bancada.css'
+import './aulaviz.css'
+
+const f = n => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 })
+/* nome, fórmula, kJ liberados por mol, massa molar, mol de CO2 por mol, cor da chama */
+const COMB = {
+  etanol: ['Etanol', 'C₂H₅OH', 1368, 46, 2, '#5b9dff'],
+  gasolina: ['Gasolina (octano)', 'C₈H₁₈', 5471, 114, 8, '#ff9a2f'],
+  glp: ['Gás de cozinha (propano)', 'C₃H₈', 2220, 44, 3, '#4fc3ff'],
+  gn: ['Gás natural (metano)', 'CH₄', 890, 16, 1, '#6f8cff'],
+  h2: ['Hidrogênio', 'H₂', 286, 2, 0, '#cfe3ff'],
+}
+const kJg = k => COMB[k][2] / COMB[k][3]
+
+function Cena(props) {
+  const host = useRef(null), estado = useRef(props)
+  estado.current = props
+  useEffect(() => {
+    const el = host.current
+    const r = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+    r.setPixelRatio(Math.min(devicePixelRatio, 2)); el.appendChild(r.domElement)
+    const cena = new THREE.Scene(), cam = new THREE.PerspectiveCamera(35, 1, 0.1, 50), g = new THREE.Group()
+    cam.position.set(0, 3.6, 10); cam.lookAt(0, 2.1, 0); cena.add(g)
+    cena.add(new THREE.HemisphereLight('#e9e2ff', '#1a1030', 2))
+    const luz = new THREE.DirectionalLight('#ffffff', 2); luz.position.set(4, 6, 5); cena.add(luz)
+    const mat = o => new THREE.MeshStandardMaterial(o)
+    const add = (geo, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o }
+    const vidro = mat({ color: '#d9d0ff', transparent: true, opacity: 0.18, roughness: 0.05, side: THREE.DoubleSide, depthWrite: false })
+    const metal = mat({ color: '#9d97bd', metalness: 0.8, roughness: 0.3 })
+    add(new THREE.CylinderGeometry(2.1, 2.2, 0.2, 64), mat({ color: '#241a45' }), 0, -0.1)
+    add(new THREE.CylinderGeometry(0.45, 0.6, 0.6, 32), metal, 0, 0.3)
+    add(new THREE.TorusGeometry(1.15, 0.05, 8, 64), metal, 0, 1.7).rotation.x = Math.PI / 2
+    for (let i = 0; i < 3; i++) { const a = i * 2.094 + 0.5; add(new THREE.CylinderGeometry(0.05, 0.05, 1.7, 8), metal, Math.cos(a) * 1.15, 0.85, Math.sin(a) * 1.15) }
+    add(new THREE.CylinderGeometry(1.1, 1.1, 2.2, 64, 1, true), vidro, 0, 2.85)
+    const agua = mat({ transparent: true, opacity: 0.4, depthWrite: false })
+    const corpo = add(new THREE.CylinderGeometry(1.06, 1.06, 1, 64), agua)
+    add(new THREE.CylinderGeometry(0.09, 0.09, 3, 16), vidro, 0.6, 3.8)
+    const vermelho = mat({ color: '#ff3d5a', emissive: '#7a0016' })
+    add(new THREE.SphereGeometry(0.14, 16, 16), vermelho, 0.6, 2.3)
+    const coluna = add(new THREE.CylinderGeometry(0.045, 0.045, 1, 12), vermelho, 0.6)
+    const chama = [[0.42, 1.05, 0.55], [0.22, 0.65, 0.95]].map(([raio, h, op]) => add(new THREE.ConeGeometry(raio, h, 32), new THREE.MeshBasicMaterial({ transparent: true, opacity: op, depthWrite: false }), 0, 0.6 + h / 2))
+    const brilho = new THREE.PointLight('#ffffff', 0); brilho.position.set(0, 1.2, 0.6); g.add(brilho)
+    const bolhas = Array.from({ length: 50 }, () => add(new THREE.SphereGeometry(0.06, 8, 8), mat({ color: '#ffffff', transparent: true, opacity: 0.6 })))
+    let t = 0, arrasto = null, raf
+    const frio = new THREE.Color('#5f9bff'), quente = new THREE.Color('#ff5f6d')
+    const loop = () => {
+      const s = estado.current, h = 0.5 + s.litros * 0.75
+      if (el.clientWidth !== r.domElement.clientWidth || el.clientHeight !== r.domElement.clientHeight) { r.setSize(el.clientWidth, el.clientHeight); cam.aspect = el.clientWidth / el.clientHeight; cam.updateProjectionMatrix() }
+      t += 0.016
+      corpo.scale.y = h; corpo.position.y = 1.76 + h / 2
+      agua.color.lerpColors(frio, quente, (s.temp - 25) / 75)
+      const col = s.temp / 100 * 2.6; coluna.scale.y = col; coluna.position.y = 2.3 + col / 2
+      chama.forEach((c, i) => { c.visible = s.aceso; c.material.color.set(i ? '#ffffff' : s.cor); c.scale.set(1 + Math.sin(t * 17 + i) * 0.08, 1 + Math.sin(t * 23 + i * 2) * 0.14, 1) })
+      brilho.color.set(s.cor); brilho.intensity = s.aceso ? 12 + Math.sin(t * 20) * 2 : 0
+      const qtd = s.temp >= 100 ? 50 : s.aceso ? Math.max(0, Math.floor((s.temp - 50) / 2)) : 0
+      bolhas.forEach((b, i) => {
+        b.visible = i < qtd
+        const y = (t * (0.5 + (i % 5) * 0.12) + i * 0.137) % 1, a = i * 2.4, raio = 0.95 * ((i * 0.618) % 1)
+        b.position.set(Math.cos(a) * raio, 1.8 + y * h, Math.sin(a) * raio)
+      })
+      r.render(cena, cam); raf = requestAnimationFrame(loop)
+    }
+    loop()
+    el.onpointerdown = e => { arrasto = e.clientX; el.setPointerCapture(e.pointerId) }
+    el.onpointermove = e => { if (arrasto !== null) { g.rotation.y += (e.clientX - arrasto) * 0.006; arrasto = e.clientX } }
+    el.onpointerup = el.onpointercancel = () => { arrasto = null }
+    return () => { cancelAnimationFrame(raf); g.traverse(o => { o.geometry?.dispose(); o.material?.dispose() }); r.dispose(); r.domElement.remove() }
+  }, [])
+  return <div ref={host} className="cena" role="img" aria-label="Calorímetro com chama, água e termômetro" />
+}
+
+const ROTEIRO = [
+  ['Etanol', 'etanol', 10, 1, 100, 'Guarde o número: 10 g de etanol levam 1 L de água a cerca de 96 °C, sem perdas.'],
+  ['Gasolina', 'gasolina', 10, 1, 100, 'Mesma massa, muito mais energia: a água ferve e parte evapora. O etanol já tem oxigênio na molécula, ou seja, está parcialmente oxidado.'],
+  ['Hidrogênio', 'h2', 2, 1, 100, 'Só 2 g já quase fervem a água e não há CO₂. O desafio está em produzir e armazenar o gás.'],
+  ['Mais água', 'etanol', 10, 2, 100, 'A energia é a mesma, dividida pelo dobro de água: a temperatura sobe a metade.'],
+  ['Fogão real', 'etanol', 10, 1, 50, 'Com metade do calor perdido para o ar, a temperatura sobe bem menos. É o rendimento.'],
+]
+
+function Bancada() {
+  const [k, setK] = useState('etanol')
+  const [massa, setMassa] = useState(10)
+  const [litros, setLitros] = useState(1)
+  const [ef, setEf] = useState(100)
+  const [p, setP] = useState(0)
+  const [aceso, setAceso] = useState(false)
+  const [passo, setPasso] = useState(null)
+  useEffect(() => { if (!aceso) return; const t = setInterval(() => setP(v => Math.min(1, v + 0.02)), 100); return () => clearInterval(t) }, [aceso])
+  useEffect(() => { if (p >= 1) setAceso(false) }, [p])
+  const [nome, form, dh, M, co2, cor] = COMB[k]
+  const total = massa / M * dh, q = total * ef / 100 * p, ferver = litros * 4.18 * 75
+  const temp = 25 + Math.min(q, ferver) / (litros * 4.18), vapor = Math.min(litros, Math.max(0, q - ferver) / 2260)
+  const zera = (fn, v) => { fn(v); setP(0); setAceso(false); setPasso(null) }
+  const ir = i => { const [, a, b, c, d] = ROTEIRO[i]; setK(a); setMassa(b); setLitros(c); setEf(d); setP(0); setAceso(true); setPasso(i) }
+  const slider = (titulo, v, fn, min, max, step) => <><h3>{titulo}</h3><input type="range" min={min} max={max} step={step} value={v} onChange={e => zera(fn, +e.target.value)} style={{ width: '100%', accentColor: '#8b5cf6', marginBottom: 16 }} /></>
+  return (
+    <>
+      <div className="roteiro">
+        <p>Faça os experimentos em ordem e compare os resultados.</p>
+        {ROTEIRO.map((r, i) => <button key={r[0]} aria-pressed={passo === i} onClick={() => ir(i)}>{i + 1}. {r[0]}</button>)}
+        {passo !== null && <p className="porque">{ROTEIRO[passo][5]}</p>}
+      </div>
+      <div className="bancada">
+        <div className="palco">
+          <Cena cor={cor} aceso={aceso} temp={temp} litros={litros - vapor} />
+          <div className="visor"><strong>{f(temp)} °C</strong><span>água<br />{vapor > 0.005 ? `${f(vapor * 1000)} g viraram vapor` : 'começou em 25 °C'}</span></div>
+        </div>
+        <div className="painel">
+          <h3>Combustível</h3>
+          <div className="opcoes">{Object.entries(COMB).map(([x, c]) => <button key={x} aria-pressed={x === k} onClick={() => zera(setK, x)}><b>{c[0]}</b><small>{c[1]}, {f(kJg(x))} kJ/g</small></button>)}</div>
+          {slider(`Massa queimada: ${massa} g`, massa, setMassa, 1, 30, 1)}
+          {slider(`Água no recipiente: ${f(litros)} L`, litros, setLitros, 0.5, 2, 0.5)}
+          {slider(`Calor aproveitado: ${ef}%`, ef, setEf, 20, 100, 10)}
+          <div className="acoes"><button className="forte" onClick={() => { setP(0); setAceso(true) }}>Acender a chama</button></div>
+        </div>
+        <div className="explica">
+          <h3>A conta deste experimento</h3>
+          <p>1. Mols: {massa} ÷ {M} = {(massa / M).toLocaleString('pt-BR', { maximumFractionDigits: 3 })} mol de {nome.toLowerCase()}</p>
+          <p>2. Energia: mols × {dh} = <b>{f(total)} kJ</b></p>
+          <p>3. Aproveitado: {f(total * ef / 100)} kJ</p>
+          <p>4. Para aquecer: ΔT = Q ÷ (massa de água × 4,18)</p>
+        </div>
+        <div className="lupa">
+          <h3>Energia por grama (kJ/g)</h3>
+          {Object.keys(COMB).map(x => <div key={x}><b>{COMB[x][1]}</b><span><i style={{ width: `${kJg(x) / 1.43}%`, background: x === k ? '#e879f9' : '#6d28d9' }} /></span><small>{f(kJg(x))}</small></div>)}
+          <p>CO₂ desta queima: <b>{f(massa / M * co2 * 44)} g</b></p>
+        </div>
+      </div>
+    </>
+  )
+}
+
+/* Diagrama de energia: alturas dos reagentes e dos produtos. */
+const Grafico = ({ r, p, rotulo }) => (
+  <figure style={{ width: 240 }}>
+    <svg viewBox="0 0 200 130" style={{ width: 220 }}>
+      <path d={`M10 ${r}H55C80 ${r} 80 12 100 12S120 ${p} 145 ${p}H190`} fill="none" stroke="#c084fc" strokeWidth="3" />
+      <text x="10" y={r + 14} fill="#ece8fb" fontSize="10">reagentes</text><text x="145" y={p + 14} fill="#ece8fb" fontSize="10">produtos</text>
+    </svg>
+    <figcaption>{rotulo}</figcaption>
+  </figure>
+)
+
+const LICOES = [
+  { t: 'Calor que sai, calor que entra', p: 'Toda substância guarda energia, chamada entalpia (H). Numa reação, se os produtos guardam menos que os reagentes, a diferença sai como calor: é exotérmica. Se guardam mais, a reação puxa calor de fora: é endotérmica. Pense em dinheiro: sobrou troco, você devolve ao ambiente; faltou, você pede emprestado.', fig: true, f: 'ΔH = H(produtos) − H(reagentes)', enem: 'Combustão e respiração são exotérmicas. Fotossíntese, fusão e evaporação são endotérmicas. Suar refresca porque a água rouba calor da pele ao evaporar.' },
+  { t: 'Calorimetria', p: 'Calor é energia em trânsito; temperatura mede a agitação das partículas. O calor específico diz quanto custa esquentar 1 g em 1 °C. O da água é alto, por isso o litoral tem temperaturas mais estáveis.', f: 'Q = m × c × ΔT', conta: ['Aquecer 500 g de água de 20 °C a 80 °C.', 'ΔT = 60 °C e c = 4,18 J/g°C.', 'Q = 500 × 4,18 × 60 = 125 400 J = 125,4 kJ.'], enem: 'Em alimentos, 1 cal = 4,18 J. A "caloria" do rótulo é a quilocaloria.' },
+  { t: 'Energia de ligação', p: 'Quebrar uma ligação sempre gasta energia. Formar sempre libera. O saldo entre os dois decide o sinal do ΔH.', f: 'ΔH = ligações quebradas − ligações formadas', conta: ['H₂ + Cl₂ → 2 HCl', 'Quebra: H–H (436) + Cl–Cl (243) = 679 kJ.', 'Forma: 2 × H–Cl (431) = 862 kJ.', 'ΔH = 679 − 862 = −183 kJ.'], enem: 'Aqui a ordem é quebradas menos formadas. Na fórmula com entalpias é produtos menos reagentes.' },
+  { t: 'Entalpia de formação', p: 'É o ΔH para formar 1 mol da substância a partir dos elementos na forma mais estável. Elementos nesse estado, como O₂ e carbono grafite, valem zero.', f: 'ΔH = soma dos produtos − soma dos reagentes', conta: ['CH₄ + 2 O₂ → CO₂ + 2 H₂O', 'Produtos: −394 + 2 × (−286) = −966 kJ.', 'Reagentes: −75 + 0 = −75 kJ.', 'ΔH = −966 − (−75) = −891 kJ.'], enem: 'Multiplique cada valor pelo coeficiente da equação.' },
+  { t: 'Lei de Hess', p: 'O ΔH só depende do ponto de partida e de chegada, não do caminho. É como a altura entre dois andares: tanto faz ir de escada ou elevador.', f: 'ΔH total = soma dos ΔH das etapas', conta: ['Queremos C + ½ O₂ → CO.', 'C + O₂ → CO₂, ΔH = −393,5 kJ.', 'Invertendo CO + ½ O₂ → CO₂: CO₂ → CO + ½ O₂, ΔH = +283 kJ.', 'Somando: ΔH = −110,5 kJ.'], enem: 'Inverteu a equação, troque o sinal. Multiplicou a equação, multiplique o ΔH.' },
+  { t: 'Escolhendo um combustível', p: 'Compare a energia por grama (importa no avião) ou por litro (importa no tanque), o CO₂ emitido e a origem, renovável ou fóssil.', enem: 'O CO₂ do etanol foi retirado do ar pela cana, o que compensa parte da emissão. A compensação não é total por causa do plantio e do transporte.' },
+]
+
+export default function Termoquimica() {
+  return (
+    <>
+      <h2>Entenda a matéria</h2>
+      <div className="licoes">{LICOES.map(l => (
+        <article key={l.t}>
+          <h3>{l.t}</h3><p>{l.p}</p>
+          {l.fig && <div className="copos"><Grafico r={45} p={100} rotulo="Exotérmica: desce, ΔH negativo" /><Grafico r={100} p={45} rotulo="Endotérmica: sobe, ΔH positivo" /></div>}
+          {l.f && <pre>{l.f}</pre>}
+          {l.conta && <><h4>Conta resolvida</h4><ol>{l.conta.map(x => <li key={x}>{x}</li>)}</ol></>}
+          <aside><b>Como cai no ENEM</b> {l.enem}</aside>
+        </article>
+      ))}</div>
+      <h2 className="gap">Calorímetro em 3D</h2>
+      <Bancada />
+    </>
+  )
+}

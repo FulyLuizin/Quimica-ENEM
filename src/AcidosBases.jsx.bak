@@ -1,0 +1,128 @@
+import { useEffect, useRef, useState } from 'react'
+import './estequio.css'
+
+const f = (n, d = 2) => n.toLocaleString('pt-BR', { maximumFractionDigits: d })
+const ACIDOS = { hcl: { nome: 'Ácido clorídrico (forte)', ka: 1e7 }, hac: { nome: 'Ácido acético do vinagre (fraco)', ka: 1.8e-5 } }
+const IND = {
+  fen: { nome: 'Fenolftaleína', faixa: [8.2, 10], cor: p => p < 8.2 ? '#cfd8ff' : p < 10 ? '#f4a6d0' : '#e0338f' },
+  azul: { nome: 'Azul de bromotimol', faixa: [6, 7.6], cor: p => p < 6 ? '#e8c63a' : p <= 7.6 ? '#3fae6a' : '#2f6fe0' },
+  met: { nome: 'Alaranjado de metila', faixa: [3.1, 4.4], cor: p => p < 3.1 ? '#e0453a' : p <= 4.4 ? '#f08a2c' : '#efc73b' },
+  rep: { nome: 'Extrato de repolho roxo', cor: p => p < 3 ? '#d93a5f' : p < 6 ? '#b84fa8' : p < 8.5 ? '#6f55c9' : p < 12 ? '#2f9e72' : '#d6c23c' },
+}
+const ION = { 'H⁺': '#f0506e', 'OH⁻': '#4f7bff', 'Na⁺': '#8b5cf6', 'Cl⁻': '#2f9e72', 'Ac⁻': '#c77d28', HAc: '#7a5c8f' }
+
+/* Balanço de cargas resolvido por bisseção: vale para ácido forte e fraco. */
+function calcPH(ka, ca, vb) {
+  const vt = 25 + vb, c = ca * 25 / vt, na = 0.1 * vb / vt
+  let lo = 0, hi = 14
+  for (let i = 0; i < 40; i++) {
+    const p = (lo + hi) / 2, h = 10 ** -p
+    if (h + na - 1e-14 / h - ka * c / (ka + h) > 0) lo = p; else hi = p
+  }
+  return lo
+}
+
+function Frasco({ cor, vb, ions }) {
+  const cv = useRef(null)
+  const rot = useRef({ a: 0, x: null })
+  useEffect(() => {
+    const c = cv.current, g = c.getContext('2d'), s = rot.current
+    const parado = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    let raf
+    const loop = t => {
+      const w = c.clientWidth, h = c.clientHeight, k = devicePixelRatio || 1
+      if (c.width !== Math.round(w * k)) { c.width = Math.round(w * k); c.height = Math.round(h * k) }
+      g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, w, h)
+      if (s.x === null && !parado) s.a += 0.004
+      const e = Math.min(w / 340, h / 360), cx = w / 2, base = h / 2 + 140 * e
+      const raio = y => (y > 190 ? 42 : 135 - y * 0.49) * e
+      const anel = y => { g.beginPath(); g.ellipse(cx, base - y * e, raio(y), raio(y) * 0.24, 0, 0, 7) }
+      const nivel = 45 + vb * 1.6
+      g.fillStyle = cor + '66'; g.beginPath()
+      g.moveTo(cx - raio(0), base); g.lineTo(cx - raio(nivel), base - nivel * e); g.lineTo(cx + raio(nivel), base - nivel * e); g.lineTo(cx + raio(0), base)
+      g.ellipse(cx, base, raio(0), raio(0) * 0.24, 0, 0, Math.PI); g.fill()
+      anel(nivel); g.fillStyle = cor + 'aa'; g.fill()
+      ions.map((nome, i) => {
+        const a = s.a + i * 2.39996, y = 14 + ((i * 0.618) % 1) * (nivel - 28) + (parado ? 0 : Math.sin(t / 600 + i) * 4)
+        const r = raio(y) / e * 0.82 * Math.sqrt(((i * 0.377) % 1) * 0.85 + 0.15)
+        return { nome, z: Math.sin(a) * r, X: cx + Math.cos(a) * r * e, Y: base - y * e + Math.sin(a) * r * 0.24 * e }
+      }).sort((a, b) => a.z - b.z).forEach(({ nome, z, X, Y }) => {
+        const r = (12 + z / 40) * e
+        g.fillStyle = ION[nome]; g.beginPath(); g.arc(X, Y, r, 0, 7); g.fill()
+        g.fillStyle = '#fff'; g.font = `800 ${r * 0.85}px Manrope, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(nome, X, Y)
+      })
+      g.strokeStyle = '#c4b5fd'; g.lineWidth = 2.5
+      g.beginPath()
+      for (const lado of [-1, 1]) { g.moveTo(cx + lado * raio(0), base); g.lineTo(cx + lado * raio(190), base - 190 * e); g.lineTo(cx + lado * raio(260), base - 260 * e) }
+      g.stroke(); anel(260); g.stroke()
+      g.beginPath(); g.ellipse(cx, base, raio(0), raio(0) * 0.24, 0, 0, Math.PI); g.stroke()
+      raf = requestAnimationFrame(loop)
+    }
+    raf = requestAnimationFrame(loop)
+    return () => cancelAnimationFrame(raf)
+  }, [cor, vb, ions])
+  const solta = () => { rot.current.x = null }
+  return <canvas ref={cv} aria-label="Frasco em 3D com os íons da solução. Arraste para girar."
+    onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); rot.current.x = e.clientX }}
+    onPointerMove={e => { const s = rot.current; if (s.x !== null) { s.a -= (e.clientX - s.x) * 0.01; s.x = e.clientX } }}
+    onPointerUp={solta} onPointerCancel={solta} />
+}
+
+function Titulacao() {
+  const [ac, setAc] = useState('hcl')
+  const [ind, setInd] = useState('fen')
+  const [ca, setCa] = useState(0.1)
+  const [vb, setVb] = useState(0)
+  const { ka } = ACIDOS[ac], I = IND[ind]
+  const ph = calcPH(ka, ca, vb), veq = ca * 250
+  const na = ca * 25, nb = 0.1 * vb, q = n => Math.max(0, Math.round(n / 0.25))
+  const lista = ac === 'hcl'
+    ? [['H⁺', q(na - nb)], ['Cl⁻', q(na)], ['Na⁺', q(nb)], ['OH⁻', q(nb - na)]]
+    : [['HAc', q(na - nb)], ['Ac⁻', q(Math.min(na, nb))], ['Na⁺', q(nb)], ['OH⁻', q(nb - na)]]
+  const ions = lista.flatMap(([n, k]) => Array(k).fill(n))
+  const serve = I.faixa && calcPH(ka, ca, veq * 0.98) <= I.faixa[0] && calcPH(ka, ca, veq * 1.02) >= I.faixa[1]
+  const curva = Array.from({ length: 241 }, (_, i) => `${40 + i * 1.5},${190 - calcPH(ka, ca, i / 4) * 12.5}`).join(' ')
+  return (
+    <div className="reator">
+      <div className="controles">
+        <label>Ácido no frasco (25 mL)<select value={ac} onChange={e => setAc(e.target.value)}>{Object.entries(ACIDOS).map(([k, a]) => <option key={k} value={k}>{a.nome}</option>)}</select></label>
+        <label>Indicador<select value={ind} onChange={e => setInd(e.target.value)}>{Object.entries(IND).map(([k, a]) => <option key={k} value={k}>{a.nome}</option>)}</select></label>
+        <label>Concentração do ácido: {f(ca)} mol/L<input type="range" min="0.05" max="0.2" step="0.01" value={ca} onChange={e => setCa(+e.target.value)} /></label>
+        <label>NaOH 0,1 mol/L adicionado: {f(vb)} mL<input type="range" min="0" max="60" step="0.5" value={vb} onChange={e => setVb(+e.target.value)} /></label>
+      </div>
+      <p className="eq">pH {f(ph)} {ph < 6.95 ? '(ácido)' : ph > 7.05 ? '(básico)' : '(neutro)'}</p>
+      <Frasco cor={I.cor(ph)} vb={vb} ions={ions} />
+      <svg viewBox="0 0 420 220" role="img" aria-label="Curva de titulação" style={{ width: '100%', fill: '#a79fc6', fontSize: 11 }}>
+        {[0, 7, 14].map(p => <g key={p}><line x1="40" x2="400" y1={190 - p * 12.5} y2={190 - p * 12.5} stroke="#a78bfa33" /><text x="16" y={194 - p * 12.5}>{p}</text></g>)}
+        <line x1={40 + veq * 6} x2={40 + veq * 6} y1="15" y2="190" stroke="#c4b5fd" strokeDasharray="4 5" />
+        <polyline points={curva} fill="none" stroke="#a78bfa" strokeWidth="2.5" />
+        <circle cx={40 + vb * 6} cy={190 - ph * 12.5} r="6" fill={I.cor(ph)} stroke="#fff" strokeWidth="2" />
+        <text x="40" y="208">0 mL</text><text x="370" y="208">60 mL</text><text x="160" y="208">volume de NaOH</text>
+      </svg>
+      <p>A linha tracejada marca o ponto de equivalência: <b>{f(veq)} mL</b>, onde o pH é {f(calcPH(ka, ca, veq))}. {!I.faixa ? 'O repolho roxo estima o pH, mas não marca o ponto final com precisão.' : serve ? 'Este indicador serve: ele vira bem na equivalência.' : 'Este indicador não serve bem aqui: ele muda de cor longe da equivalência.'}</p>
+      <p className="nota">Cada esfera representa 0,25 mmol. A água não é desenhada, e os íons presentes em quantidade muito pequena também não.</p>
+    </div>
+  )
+}
+
+const AULA = [
+  ['O que é ácido e o que é base', 'Para Arrhenius, ácido libera H⁺ na água e base libera OH⁻. Para Brønsted-Lowry, que é mais amplo, ácido doa H⁺ e base recebe H⁺. Por isso a amônia é base mesmo sem ter OH na fórmula.', 'NH₃ + H₂O ⇌ NH₄⁺ + OH⁻'],
+  ['Forte não é o mesmo que concentrado', 'Força é a fração que ioniza. Concentração é quanto há por litro. HCl, H₂SO₄ e HNO₃ são fortes; acético e carbônico são fracos. Quanto maior o Ka, mais forte o ácido.', 'Vinagre concentrado continua sendo ácido fraco.'],
+  ['A escala de pH', 'pH = −log[H⁺]. Cada unidade vale um fator de 10. A 25 °C, pH + pOH = 14. Diluir um ácido aproxima o pH de 7, mas nunca o transforma em base.', 'Passar de pH 2 para pH 4 reduz o H⁺ em 100 vezes.'],
+  ['Neutralização e titulação', 'H⁺ e OH⁻ formam água, e os outros íons formam o sal. Na titulação, o ponto de equivalência é quando os mols de H⁺ e OH⁻ se igualam: Ma × Va = Mb × Vb para um H⁺ e um OH⁻.', '25 mL de ácido 0,1 mol/L pedem 25 mL de NaOH 0,1 mol/L.'],
+  ['Hidrólise de sais', 'Nem todo sal é neutro. O íon que veio de um parceiro fraco reage com a água. Ácido forte com base fraca dá sal ácido; ácido fraco com base forte dá sal básico.', 'NaHCO₃ é básico, NH₄Cl é ácido e NaCl é neutro.'],
+  ['Solução tampão', 'Um ácido fraco junto do seu sal resiste a mudanças de pH, pois um consome o OH⁻ e o outro consome o H⁺ que chegam.', 'O par H₂CO₃ e HCO₃⁻ mantém o sangue perto de pH 7,4.'],
+  ['Óxidos e meio ambiente', 'Óxidos de ametais (CO₂, SO₂, NO₂) formam ácidos com água. Óxidos de metais (CaO, Na₂O) formam bases. É a origem da chuva ácida e a razão da calagem do solo.', 'Calcário e cal corrigem solos ácidos antes do plantio.'],
+]
+
+export default function AcidosBases() {
+  return (
+    <>
+      <h2>Entenda a matéria</h2>
+      <div className="aulas">{AULA.map(([t, txt, ex], i) => <details key={t} open={i === 0}><summary>{t}</summary><p>{txt}</p><p className="ex">{ex}</p></details>)}</div>
+      <h2 className="gap">Bancada de titulação</h2>
+      <p>Pingue a base aos poucos, veja os íons mudarem dentro do frasco e acompanhe a curva.</p>
+      <Titulacao />
+    </>
+  )
+}
